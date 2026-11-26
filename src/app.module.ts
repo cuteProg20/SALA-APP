@@ -15,7 +15,7 @@ import { MeController } from './me/me.controller';
 import { RepoErrorFilter } from './common/repo-error';
 import { SendSmsController } from './hooks/send-sms.controller';
 import { SmsProvider } from './sms/sms.provider';
-import { BeemSmsProvider } from './sms/beem.provider';
+import { AfricasTalkingSmsProvider } from './sms/africastalking.provider';
 
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])],
@@ -24,7 +24,7 @@ import { BeemSmsProvider } from './sms/beem.provider';
     SyncService, ContentService, MediaService, AuthGuard, RolesGuard,
     { provide: APP_FILTER, useClass: RepoErrorFilter },
     { provide: DataRepository, useClass: SupabaseRepository },
-    { provide: SmsProvider, useFactory: () => new BeemSmsProvider() },
+    { provide: SmsProvider, useFactory: () => new AfricasTalkingSmsProvider() },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

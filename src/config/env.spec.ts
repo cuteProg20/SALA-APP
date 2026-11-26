@@ -22,8 +22,8 @@ describe('loadEnv', () => {
 
 describe('loadEnv with an unfilled template', () => {
   it('treats empty strings as unset (optional) and still requires the mandatory ones', () => {
-    const e = loadEnv({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', BEEM_API_KEY: '', SUPABASE_JWT_SECRET: '' });
-    expect(e.BEEM_API_KEY).toBeUndefined();
+    const e = loadEnv({ SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', AFRICASTALKING_API_KEY: '', SUPABASE_JWT_SECRET: '' });
+    expect(e.AFRICASTALKING_API_KEY).toBeUndefined();
     expect(e.SUPABASE_JWT_SECRET).toBeUndefined();
     expect(() => loadEnv({ SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '' })).toThrow(/SUPABASE_URL/);
   });

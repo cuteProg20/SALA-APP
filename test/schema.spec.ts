@@ -15,6 +15,7 @@ describe('database schema (real migration on in-memory PostgreSQL)', () => {
     pg = new PGlite();
     await pg.exec(readFileSync(resolve(sb, 'ci/stub_supabase.sql'), 'utf8'));
     await pg.exec(readFileSync(resolve(sb, 'migrations/0001_initial_schema.sql'), 'utf8'));
+    await pg.exec(readFileSync(resolve(sb, 'migrations/0002_storage_and_indexes.sql'), 'utf8'));
     await pg.exec('grant usage on schema auth, public to authenticated; grant select, insert, update, delete on all tables in schema public to authenticated;');
     const id = async () => (await pg.query<{ id: string }>('insert into auth.users default values returning id')).rows[0].id;
     [staff, user, other] = [await id(), await id(), await id()];
@@ -26,6 +27,16 @@ describe('database schema (real migration on in-memory PostgreSQL)', () => {
     await pg.query(`select commit_publish_batch($1, $2::jsonb)`, [b, JSON.stringify([{ entity_type: 'category', entity_id: 'x', version: 1, payload: { t: 'X' }, deleted: false }])]);
   });
   afterAll(() => pg.close());
+
+  it('applies the lookup indexes from migration 0002', async () => {
+    const r = await pg.query<{ indexname: string }>(`select indexname from pg_indexes where schemaname = 'public'`);
+    expect(r.rows.map(({ indexname }) => indexname)).toEqual(expect.arrayContaining([
+      'device_tokens_user_idx',
+      'saved_items_user_idx',
+      'daily_readings_day_idx',
+      'reflections_day_idx',
+    ]));
+  });
 
   it('assigns increasing change_seq and writes tombstones', async () => {
     const b = (await pg.query<{ id: string }>('insert into publish_batches(created_by) values ($1) returning id', [staff])).rows[0].id;

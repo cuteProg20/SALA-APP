@@ -7,16 +7,16 @@ const schema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   SUPABASE_JWT_SECRET: z.string().optional(),
   CORS_ORIGINS: z.string().default(''),
-  // SMS (Beem Africa) and the Supabase Send-SMS hook secret. Optional so the API can boot before they exist.
-  BEEM_API_KEY: z.string().optional(),
-  BEEM_SECRET_KEY: z.string().optional(),
-  BEEM_SENDER_ID: z.string().max(11).optional(),
+  // SMS (Africa's Talking) and the Supabase Send-SMS hook secret. Optional so the API can boot before they exist.
+  AFRICASTALKING_USERNAME: z.string().optional(),
+  AFRICASTALKING_API_KEY: z.string().optional(),
+  AFRICASTALKING_FROM: z.string().max(11).optional(),
   SUPABASE_SMS_HOOK_SECRET: z.string().optional(),
 });
 export type Env = z.infer<typeof schema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  // A template line like `BEEM_API_KEY=` yields an empty string; treat that as "not set".
+  // A template line like `AFRICASTALKING_API_KEY=` yields an empty string; treat that as "not set".
   source = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
   const parsed = schema.safeParse(source);
   if (!parsed.success) {
