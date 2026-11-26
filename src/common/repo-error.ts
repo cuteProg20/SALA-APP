@@ -2,7 +2,7 @@ import { ArgumentsHost, Catch, ConflictException, ExceptionFilter, HttpException
 
 export type RepoErrorKind = 'conflict' | 'invalid' | 'notfound' | 'unknown';
 export class RepoError extends Error {
-  constructor(readonly kind: RepoErrorKind, message: string = kind) { super(message); }
+  constructor(readonly kind: RepoErrorKind, message: string = kind, readonly responseCode?: string) { super(message); }
 }
 
 /** Maps data-layer failures to HTTP without leaking SQL/driver details. */
@@ -12,7 +12,7 @@ export class RepoErrorFilter implements ExceptionFilter {
   catch(e: RepoError, host: ArgumentsHost) {
     const res = host.switchToHttp().getResponse();
     let ex: HttpException;
-    if (e.kind === 'conflict') ex = new ConflictException({ code: 'conflict' });
+    if (e.kind === 'conflict') ex = new ConflictException({ code: e.responseCode ?? 'conflict' });
     else if (e.kind === 'invalid') ex = new BadRequestException({ code: 'invalid_reference' });
     else if (e.kind === 'notfound') ex = new NotFoundException({ code: 'not_found' });
     else { this.log.error(`data layer failure: ${e.message}`); res.status(500).json({ statusCode: 500, message: 'Internal server error' }); return; }

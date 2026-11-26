@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import {
   AuditEntry, DataRepository, Profile, PublishedChange, PublishItem, StaffRole, UserData,
@@ -7,11 +7,17 @@ import { loadEnv } from '../config/env';
 import { AssetInfo, EntityType, ReadingSection, Row, TABLES } from '../content/entities';
 import { RepoError } from '../common/repo-error';
 
-type PgErr = { code?: string; message?: string } | null;
+type PgErr = { code?: string; constraint?: string; message?: string } | null;
+const log = new Logger('SupabaseRepository');
 function fail(error: PgErr, what: string): never {
   const c = error?.code;
-  if (c === '23505') throw new RepoError('conflict', what);
-  if (c === '23503' || c === '23514' || c === '22P02' || c === '22007' || c === '23502') throw new RepoError('invalid', what);
+  if (c === '23505' || c === '23503' || c === '23514' || c === '22P02' || c === '23502') {
+    const candidate = error?.constraint ?? error?.message?.match(/constraint\s+"([A-Za-z0-9_]+)"/i)?.[1];
+    const constraint = candidate && /^[A-Za-z0-9_]+$/.test(candidate) ? candidate : 'unknown';
+    log.warn(`${what} failed: PostgreSQL code=${c}, constraint=${constraint}`);
+  }
+  if (c === '23505') throw new RepoError('conflict', what, what === 'createProfile' ? 'profile_exists' : undefined);
+  if (c === '23503' || c === '23514' || c === '22P02' || c === '23502' || c === '22007') throw new RepoError('invalid', what);
   if (c === 'PGRST116') throw new RepoError('notfound', what);
   throw new RepoError('unknown', `${what}: ${c ?? 'no-code'}`); // code only; never the message (may echo data)
 }
@@ -149,10 +155,36 @@ export class SupabaseRepository extends DataRepository {
 
   // ── end users ──
   async authPhone(userId: string): Promise<string | null> {
-    const { data, error } = await this.db.auth.admin.getUserById(userId);
-    if (error || !data?.user) return null;
-    const p = data.user.phone;
-    return p ? (p.startsWith('+') ? p : `+${p}`) : null;
+    let result: Awaited<ReturnType<SupabaseClient['auth']['admin']['getUserById']>>;
+    try {
+      result = await this.db.auth.admin.getUserById(userId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const status = typeof error === 'object' && error !== null && 'status' in error ? String(error.status) : 'unknown';
+      log.warn(`authPhone failed: status=${status}, message=${message}`);
+      throw new RepoError('unknown', 'authPhone');
+    }
+    const { data, error } = result;
+    if (error) {
+      log.warn(`authPhone failed: status=${error.status ?? 'unknown'}, message=${error.message}`);
+      throw new RepoError('unknown', 'authPhone');
+    }
+    if (!data?.user) {
+      log.warn('authPhone returned no user');
+      return null;
+    }
+    const phone = data.user.phone?.trim();
+    if (!phone) {
+      log.warn('authPhone returned a user without a phone');
+      return null;
+    }
+    const compact = phone.replace(/[\s()-]/g, '');
+    const normalized = compact.startsWith('+') ? compact : `+${compact}`;
+    if (!/^\+[1-9][0-9]{7,14}$/.test(normalized)) {
+      log.warn('authPhone returned a phone that is not valid E.164');
+      return null;
+    }
+    return normalized;
   }
   async getProfile(userId: string): Promise<Profile | null> {
     const { data, error } = await this.db.from('app_profiles').select('*').eq('id', userId).is('deleted_at', null).maybeSingle();

@@ -15,9 +15,11 @@ export class FakeRepo extends DataRepository {
   auditLog: AuditEntry[] = [];
   phones = new Map<string, string>();
   profiles = new Map<string, Profile>();
+  softDeletedProfiles = new Set<string>();
   userData = new Map<string, UserData>();
   deleted: string[] = [];
   failCommit = false;
+  failAuthPhone = false;
   uploads: string[] = [];
 
   private t(type: EntityType) { if (!this.rows.has(type)) this.rows.set(type, new Map()); return this.rows.get(type)!; }
@@ -61,9 +63,17 @@ export class FakeRepo extends DataRepository {
     const id = randomUUID(); this.assets.set(id, { id, kind: a.kind, storage_path: a.storage_path ?? null, external_url: a.external_url ?? null, mime_type: a.mime_type, width: null, height: null, duration_s: null }); return { id };
   }
   async audit(e: AuditEntry) { this.auditLog.push(e); }
-  async authPhone(id: string) { return this.phones.get(id) ?? null; }
-  async getProfile(id: string) { return this.profiles.get(id) ?? null; }
-  async createProfile(p: Omit<Profile, 'created_at'>) { const r = { ...p, created_at: new Date().toISOString() }; this.profiles.set(p.id, r); return r; }
+  async authPhone(id: string) {
+    if (this.failAuthPhone) throw new RepoError('unknown', 'authPhone');
+    return this.phones.get(id) ?? null;
+  }
+  async getProfile(id: string) { return this.softDeletedProfiles.has(id) ? null : this.profiles.get(id) ?? null; }
+  async createProfile(p: Omit<Profile, 'created_at'>) {
+    if (this.profiles.has(p.id) || [...this.profiles.values()].some((profile) => profile.phone_e164 === p.phone_e164)) {
+      throw new RepoError('conflict', 'createProfile', 'profile_exists');
+    }
+    const r = { ...p, created_at: new Date().toISOString() }; this.profiles.set(p.id, r); return r;
+  }
   async updateProfile(id: string, f: Record<string, unknown>) { const r = { ...this.profiles.get(id)!, ...f } as Profile; this.profiles.set(id, r); return r; }
   async getUserData(id: string) { return this.userData.get(id) ?? { progress: [], saved: [], subscriptions: [] }; }
   async upsertProgress(id: string, item: string, n: number) { const d = await this.getUserData(id); d.progress = [...d.progress.filter((p) => p.library_item_id !== item), { library_item_id: item, chapters_read: n, updated_at: 'now' }]; this.userData.set(id, d); }

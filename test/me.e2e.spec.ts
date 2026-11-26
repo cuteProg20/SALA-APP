@@ -37,6 +37,24 @@ describe('end-user API (/v1/me)', () => {
     expect(r.body.phone_e164).toBe('+255700000001');
     await api().post('/v1/me').set(await as('u2')).send({ ...reg, phone_e164: '+255799999999' }).expect(400); // unknown field rejected
   });
+  it('reports auth service failures instead of treating them as a missing phone', async () => {
+    repo.failAuthPhone = true;
+    await api().post('/v1/me').set(await as()).send(reg).expect(500);
+    expect(repo.profiles.has('u1')).toBe(false);
+  });
+  it('returns profile_exists when the verified phone is already on another profile', async () => {
+    repo.phones.set('u2', '+255700000001');
+    await api().post('/v1/me').set(await as()).send(reg).expect(201);
+    const r = await api().post('/v1/me').set(await as('u2')).send(reg).expect(409);
+    expect(r.body.code).toBe('profile_exists');
+  });
+  it('returns profile_exists rather than overwriting a soft-deleted profile', async () => {
+    await api().post('/v1/me').set(await as()).send(reg).expect(201);
+    repo.softDeletedProfiles.add('u1');
+    const r = await api().post('/v1/me').set(await as()).send(reg).expect(409);
+    expect(r.body.code).toBe('profile_exists');
+    expect(repo.profiles.get('u1')?.first_name).toBe('Asha');
+  });
   it('enforces the minimum age and blocks double registration', async () => {
     await api().post('/v1/me').set(await as()).send({ ...reg, age: 12 }).expect(400);
     await api().post('/v1/me').set(await as()).send(reg).expect(201);
