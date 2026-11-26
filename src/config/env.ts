@@ -3,7 +3,7 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   PORT: z.coerce.number().int().default(3000),
-  SUPABASE_URL: z.string().url(),
+  SUPABASE_URL: z.string().url().transform((url) => url.replace(/\/+$/, '')),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   SUPABASE_JWT_SECRET: z.string().optional(),
   CORS_ORIGINS: z.string().default(''),
